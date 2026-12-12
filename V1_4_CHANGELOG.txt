@@ -1,0 +1,23 @@
+MEMECOIN CLIPPING AGENT — V1.4 CHANGELOG
+
+NEW
+- Added scene_composer.py using FFmpeg scdet to detect visual change points.
+- Added representative frame thumbnails for each scene segment within candidate clips.
+- Added scene_storyboard.html for visual review.
+- Added scene_review.csv so the user can label each source scene (speaker, screen_demo, chart_data, wallet_or_onchain, supporting_broll or other).
+- Added scene_composition_plan.json with scene timing, transcript excerpts, layout guidance and known limitations.
+- Added transparent transcript-keyword cues for chart/data, wallet/on-chain, spoken numbers and speaker/story sections.
+- Added optional user-owned/permitted supporting asset manifest in assets/.
+- Integrated scene planning into run_moment_finder.bat / moment_finder.py.
+- Added --scene-threshold and --no-scene-plan command-line options.
+- Updated setup check to detect the FFmpeg scdet filter.
+
+IMPORTANT LIMITS
+- Scene detection recognizes visual changes, not scene meaning.
+- Keyword cue matching is not semantic proof.
+- Supporting assets are only suggested; V1.4 does not yet render them into the clip.
+- The final MP4 renderer remains the V1.3.3 renderer. V1.4 adds a storyboard/edit blueprint, not the completed reference-style B-roll compositor.
+
+TESTED
+- Existing caption suite plus scene-composer unit tests passed in the development environment.
+- FFmpeg scene detection was smoke-tested against the uploaded 36-second screen-recording reference; two strong change points were detected and yielded three preview intervals. This validates boundary detection only, not semantic scene classification or the user's original source video.

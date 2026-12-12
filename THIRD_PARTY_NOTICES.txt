@@ -1,0 +1,12 @@
+This project downloads third-party components when setup_transcriber.bat is run.
+
+1) whisper.cpp
+Repository: https://github.com/ggml-org/whisper.cpp
+License: MIT
+The downloaded Windows executable and supporting runtime files remain third-party software.
+
+2) Whisper tiny.en-q5_1 model
+Repository: https://huggingface.co/ggerganov/whisper.cpp
+Model repository license displayed by Hugging Face: MIT
+
+No third-party executable or model weights are bundled in this ZIP. The setup script downloads them directly from the upstream project/model repository and verifies hashes.

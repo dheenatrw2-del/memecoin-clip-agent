@@ -1,0 +1,11 @@
+QUICK START — V1.4.2
+
+1. For a storyboard: run start_here.bat -> option 1 -> provide an existing V1.3.x MP4 or its folder.
+2. Open scene_reviews/<clip-name>/scene_composition/scene_storyboard.html.
+3. Edit scene_review.csv beside the storyboard.
+4. Default rows keep the source. To add a visual, add it to assets/, approve it in assets/asset_manifest.csv, then set render_mode, asset_filename and human_approved=yes in the scene CSV.
+5. Run start_here.bat -> option 2 -> provide scene_composition_plan.json.
+6. For an old V1.4.1 plan, the first run adds new columns to the CSV and stops; edit/save the CSV, then run option 2 again. Provide the existing rendered MP4 if prompted.
+7. Final output is saved under scene_composition/rendered/.
+
+Do not provide the original 5-minute video again if you are continuing from clips already rendered by V1.3.x.

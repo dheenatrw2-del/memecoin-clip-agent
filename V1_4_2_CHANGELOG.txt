@@ -1,0 +1,28 @@
+MEMECOIN CLIPPING AGENT V1.4.2 — APPROVED SCENE COMPOSITION RENDERER
+
+WORKFLOW
+- Continue from an existing clip already rendered by V1.3.x.
+- Keep the V1.3.x moment-finding/transcription/render pipeline separate and optional.
+- Existing V1.4.1 scene plans are supported; older plans prompt for the original rendered MP4.
+
+NEW RENDERING MODES
+- keep_source: preserve the source scene as a vertical scene.
+- asset_overlay: place an approved local image/video as a small visual card over the original clip.
+- broll_with_speaker_inset: use approved supplied B-roll as the background and keep the original clip as a picture-in-picture inset.
+
+SAFETY AND VALIDATION
+- Requires human_approved=yes in the scene CSV for inserted assets.
+- Requires approved=yes for the same asset in assets/asset_manifest.csv.
+- Checks that assets exist inside the project's assets folder and have supported extensions.
+- Validates scene times, ordering, overlap, mode and placement.
+- Original audio is restored from the original rendered clip; supporting-asset audio is ignored.
+- Existing subtitles are not regenerated or duplicated by this renderer.
+
+LIMITATIONS
+- Scene understanding and asset matching remain rule/keyword based, not semantic AI.
+- It does not fetch B-roll or fabricate trading/portfolio evidence.
+- User must supply, check and approve supporting visuals.
+- Visual composition is rendered from the edited CSV; it is not an autonomous professional editor yet.
+
+TESTS
+- Added unit and FFmpeg integration tests for validation, source-preserving render, overlay, B-roll/PIP and audio restoration.

@@ -1,0 +1,47 @@
+V1.4.2 — HOW TO RENDER AN APPROVED VISUAL COMPOSITION
+
+IMPORTANT
+- This workflow starts from a clip already rendered by V1.3.x.
+- It does not rerun Whisper, moment selection or caption generation.
+- It preserves the original clip's audio. Audio from supporting assets is ignored.
+- The default render_mode is keep_source, so no visual asset is inserted unless you approve it.
+
+STEP A — CREATE A STORYBOARD
+1. Run start_here.bat.
+2. Choose option 1.
+3. Paste a previously rendered V1.3.x MP4 path or its folder.
+4. Open the generated scene_storyboard.html.
+5. Locate scene_composition/scene_review.csv beside the storyboard.
+
+STEP B — ADD YOUR OWN SUPPORTING VISUALS (OPTIONAL)
+1. Put visuals you own or have permission to use inside this V1.4.2 project's assets folder.
+2. Copy assets/asset_manifest_template.csv to assets/asset_manifest.csv.
+3. Add the exact filename, relevant tags, role, permission/source, and set approved=yes.
+4. Open scene_review.csv in Excel or Notepad.
+
+EDIT THESE COLUMNS:
+- render_mode:
+    keep_source                 = keep the original scene as it is (default)
+    asset_overlay               = show the approved visual as a small inset over the original scene
+    broll_with_speaker_inset    = use the approved visual as the background and keep original clip as a smaller inset
+- asset_filename: exact filename from this project's assets folder.
+- asset_position: top_right, top_left, bottom_right or bottom_left (used by asset_overlay).
+- human_approved: set to yes only after checking relevance, factual accuracy and usage permission.
+
+For any non-keep_source mode, BOTH approvals are required:
+- human_approved=yes in scene_review.csv
+- approved=yes in assets/asset_manifest.csv
+
+STEP C — RENDER
+1. Run start_here.bat.
+2. Choose option 2 — Render a reviewed scene composition plan.
+3. Paste the path to scene_composition_plan.json.
+4. If the plan was created by V1.4.1, the first run adds the new composition columns to scene_review.csv and stops. Edit/save the CSV and run option 2 again. (If the plan JSON does not remember the source MP4, the tool will ask for the existing rendered clip path.)
+5. The final MP4 and composition_render_report.json are saved in the scene_composition/rendered folder.
+
+SAFETY / CAMPAIGN NOTES
+- Use only genuine, permitted visuals. Do not invent wallet balances, trading results or profit evidence.
+- Check every visual against the actual spoken claim.
+- The renderer does not crop or zoom the original scene in keep_source or asset_overlay mode.
+- broll_with_speaker_inset uses supplied B-roll as the background; choose it only when it is relevant and campaign-compliant.
+- Review the final video before publishing. Rendering success is not campaign approval.

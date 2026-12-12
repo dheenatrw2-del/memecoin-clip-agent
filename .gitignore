@@ -1,0 +1,11 @@
+/tools/*
+!/tools/.gitkeep
+/models/*
+!/models/.gitkeep
+/workspace/*
+!/workspace/.gitkeep
+/output/*
+!/output/.gitkeep
+/test_output/*
+__pycache__/
+*.pyc

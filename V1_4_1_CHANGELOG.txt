@@ -1,0 +1,24 @@
+MEMECOIN CLIPPING AGENT V1.4.1 — WORKFLOW HANDOFF FIX
+
+USER-FACING CHANGE
+- The default path now reviews MP4 clips already rendered by V1.3.x.
+- It no longer asks for the original long video when the user's goal is scene review of an existing rendered clip.
+- It accepts either one rendered MP4 or a folder containing rendered MP4 files.
+- If a matching .srt sidecar exists, it is loaded for transcript-to-scene alignment.
+- Whisper/model files are not required for existing-clip review.
+- The existing full-video find/rank/render pipeline remains available as an explicit second menu option.
+
+OUTPUTS
+- Scene storyboard HTML.
+- Scene review CSV.
+- Scene composition JSON.
+- Representative frame thumbnails.
+
+LIMITATIONS
+- This is still a scene-review/planning stage. It does not yet insert B-roll, create picture-in-picture, or re-render edited scenes.
+- Scene change detection detects visual changes, not semantic scene meaning.
+- Without an SRT sidecar, storyboard transcript excerpts will be blank.
+
+TESTS
+- 21 unit tests passed.
+- Integration smoke test passed using an existing MP4 plus matching SRT: storyboard, CSV, JSON and thumbnails were created; no new clip was rendered.
