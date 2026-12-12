@@ -73,8 +73,34 @@ The renderer keeps the source picture uncropped in `keep_source` and `asset_over
 - No Whisper model is required to render an existing scene plan.
 - Local processing only. No paid API, OpenRouter credits, subscription or cloud hosting.
 
+## Professional Edition Coordinator (New)
+
+The central coordinator (`coordinator.py` / `run_coordinator.bat`) unifies both input modes into isolated job folders under `workspace/jobs/<job_id>/` using validated shared contracts (`production/contracts.py`):
+
+- **Mode A (`automatic`):** Long video → local Whisper transcription → heuristic moment discovery → scene plan → vertical clips + captions inside `workspace/jobs/<job_id>/`.
+- **Mode B (`manual`):** Already-clipped short MP4 → audio/scene analysis → subtitle-preserving edit plan → `CRF 18` H.264 render + `-14 LUFS` audio leveling → `quality_report.json`.
+
+### Run the Coordinator
+
+Interactive mode:
+```bat
+py -3 coordinator.py
+```
+*(Or double-click `run_coordinator.bat`.)*
+
+CLI examples:
+```bat
+:: Manual mode (enhance an existing short clip)
+py -3 coordinator.py --mode manual --input "path\to\short_clip.mp4"
+
+:: Automatic mode (discover & render top moments from a long video)
+py -3 coordinator.py --mode automatic --input "path\to\long_video.mp4" --max-clips 3
+```
+
+See `BASELINE_AUDIT.md` for the full module inventory, architecture, dependencies, and 7 GB RAM design notes.
+
 ## Tests
 
 ```bat
-py -3 -m unittest -v test_caption_engine test_scene_composer test_review_existing_clips test_render_scene_composition
+py -3 -m unittest -v test_caption_engine test_scene_composer test_review_existing_clips test_render_scene_composition test_enhance_clip test_coordinator
 ```
