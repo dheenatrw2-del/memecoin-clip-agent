@@ -1,3 +1,4 @@
+
 # Memecoin Clipping Agent V1.4.2 — Approved Scene Composition Renderer
 
 V1.4.2 extends the V1.4.1 scene-review workflow. It does **not** rerun moment selection or transcription when you start from an existing V1.3.x clip.
