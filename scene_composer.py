@@ -319,6 +319,7 @@ def write_scene_composition_plan(
     transcript_segments: list[Any],
     project_dir: Path,
     threshold: float = 4.0,
+    precomputed_cuts: list[dict[str, float]] | None = None,
 ) -> dict[str, Path]:
     """Create a storyboard, editable scene CSV, JSON plan and asset manifest."""
     scene_dir = output_dir / "scene_composition"
@@ -328,7 +329,11 @@ def write_scene_composition_plan(
     thumb_dir.mkdir(parents=True, exist_ok=True)
     workspace.mkdir(parents=True, exist_ok=True)
 
-    cuts = detect_scene_changes(ffmpeg, source_video, workspace, threshold)
+    cuts = (
+        list(precomputed_cuts)
+        if precomputed_cuts is not None
+        else detect_scene_changes(ffmpeg, source_video, workspace, threshold)
+    )
     assets = load_approved_assets(project_dir)
 
     scene_rows: list[dict[str, Any]] = []

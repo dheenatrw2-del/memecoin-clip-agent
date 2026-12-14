@@ -457,6 +457,10 @@ def enhance_clip(
     output_dir: Path | None = None,
     framing: str = "auto",
     scene_threshold: float = 4.0,
+    precomputed_video_info: dict[str, Any] | None = None,
+    precomputed_audio_info: AudioAnalysis | None = None,
+    precomputed_cuts: list[dict[str, float]] | None = None,
+    precomputed_transcript: tuple[list[Any], Path | None] | None = None,
 ) -> dict[str, Path]:
     ffmpeg = require_tool("ffmpeg")
     ffprobe = require_tool("ffprobe")
@@ -475,16 +479,28 @@ def enhance_clip(
     print("\nMEMECOIN CLIPPING AGENT — ENHANCE EXISTING CLIP")
     print(f"Input: {source.name}")
 
-    video_info = probe_video(ffprobe, source)
+    video_info = precomputed_video_info if precomputed_video_info is not None else probe_video(ffprobe, source)
     if float(video_info["duration"]) <= 0:
         raise RuntimeError("Could not read a valid video duration.")
 
     print("[1/5] Analyzing audio loudness & pauses...")
-    audio_info = analyze_audio(ffmpeg, source, has_audio=bool(video_info["has_audio"]))
+    audio_info = (
+        precomputed_audio_info
+        if precomputed_audio_info is not None
+        else analyze_audio(ffmpeg, source, has_audio=bool(video_info["has_audio"]))
+    )
 
     print("[2/5] Detecting scene cuts...")
-    cuts = detect_scene_changes(ffmpeg, source, work_dir, threshold=scene_threshold)
-    transcript_segments, srt_path = load_optional_transcript(source)
+    cuts = (
+        list(precomputed_cuts)
+        if precomputed_cuts is not None
+        else detect_scene_changes(ffmpeg, source, work_dir, threshold=scene_threshold)
+    )
+    transcript_segments, srt_path = (
+        precomputed_transcript
+        if precomputed_transcript is not None
+        else load_optional_transcript(source)
+    )
     approved_assets = load_approved_assets(project_dir)
 
     print("[3/5] Building editing plan (preserving existing subtitles)...")

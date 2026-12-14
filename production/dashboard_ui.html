@@ -1,0 +1,585 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Memecoin Clipping Agent — Local Dashboard</title>
+  <style>
+    :root {
+      --bg: #0b0f17;
+      --panel: #131a26;
+      --panel-2: #1a2333;
+      --border: #263248;
+      --text: #e6edf7;
+      --muted: #93a4be;
+      --accent: #38bdf8;
+      --accent-2: #22c55e;
+      --warn: #f59e0b;
+      --danger: #ef4444;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.45;
+    }
+    header {
+      padding: 14px 24px;
+      border-bottom: 1px solid var(--border);
+      background: #0e1420;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    header h1 { margin: 0; font-size: 18px; letter-spacing: 0.3px; }
+    header span { color: var(--muted); font-size: 12px; }
+    .layout {
+      display: grid;
+      grid-template-columns: 380px 1fr;
+      gap: 18px;
+      padding: 18px 24px;
+      max-width: 1520px;
+      margin: 0 auto;
+    }
+    @media (max-width: 980px) { .layout { grid-template-columns: 1fr; } }
+    .card {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 16px;
+      margin-bottom: 16px;
+    }
+    .card h2 { margin: 0 0 12px; font-size: 15px; color: #f8fafc; }
+    .dropzone {
+      border: 2px dashed var(--border);
+      border-radius: 8px;
+      padding: 22px 14px;
+      text-align: center;
+      cursor: pointer;
+      background: var(--panel-2);
+      transition: border-color .15s;
+    }
+    .dropzone.dragover { border-color: var(--accent); }
+    .dropzone p { margin: 6px 0 0; color: var(--muted); font-size: 12px; }
+    label { display: block; font-size: 12px; color: var(--muted); margin: 12px 0 6px; }
+    select, textarea, button {
+      width: 100%;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: var(--panel-2);
+      color: var(--text);
+      padding: 9px 11px;
+      font-size: 13px;
+    }
+    textarea { min-height: 92px; resize: vertical; font-family: inherit; }
+    .btn-primary {
+      margin-top: 14px;
+      background: var(--accent);
+      color: #06131f;
+      font-weight: 700;
+      border: none;
+      cursor: pointer;
+      padding: 11px;
+    }
+    .btn-primary:disabled { opacity: 0.45; cursor: not-allowed; }
+    .btn-sm {
+      width: auto;
+      padding: 6px 11px;
+      font-size: 12px;
+      cursor: pointer;
+      text-decoration: none;
+      display: inline-block;
+      background: var(--panel-2);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+    }
+    .progress-wrap {
+      margin-top: 12px;
+      background: #0a0f18;
+      border-radius: 999px;
+      height: 8px;
+      overflow: hidden;
+      border: 1px solid var(--border);
+    }
+    .progress-bar { height: 100%; width: 0%; background: var(--accent); transition: width .2s; }
+    .muted { color: var(--muted); font-size: 12px; }
+    .badge {
+      display: inline-block;
+      padding: 3px 9px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 600;
+      background: var(--panel-2);
+      border: 1px solid var(--border);
+    }
+    .badge.completed { color: var(--accent-2); border-color: #1e4d30; }
+    .badge.running { color: var(--accent); border-color: #1c4a66; }
+    .badge.failed { color: var(--danger); border-color: #5d2124; }
+    .job-list { max-height: 260px; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; }
+    .job-item {
+      padding: 9px 10px;
+      border-radius: 8px;
+      background: var(--panel-2);
+      border: 1px solid var(--border);
+      cursor: pointer;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+    }
+    .job-item.active { border-color: var(--accent); }
+    .tabs { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 14px; }
+    .tab-btn {
+      width: auto;
+      padding: 7px 13px;
+      cursor: pointer;
+      border-radius: 8px;
+      background: var(--panel-2);
+      border: 1px solid var(--border);
+      color: var(--muted);
+      font-size: 13px;
+    }
+    .tab-btn.active { color: var(--text); border-color: var(--accent); background: #16263b; }
+    .tab-pane { display: none; }
+    .tab-pane.active { display: block; }
+    .grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 12px; }
+    .kv { background: var(--panel-2); border: 1px solid var(--border); border-radius: 8px; padding: 10px 12px; }
+    .kv .k { font-size: 11px; color: var(--muted); text-transform: uppercase; }
+    .kv .v { font-size: 14px; margin-top: 3px; word-break: break-word; }
+    video { width: 100%; max-height: 320px; border-radius: 8px; background: #000; border: 1px solid var(--border); }
+    table { width: 100%; border-collapse: collapse; font-size: 12px; }
+    th, td { text-align: left; padding: 8px; border-bottom: 1px solid var(--border); vertical-align: top; }
+    th { color: var(--muted); font-weight: 600; }
+    pre {
+      background: #0a0f18;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 12px;
+      overflow: auto;
+      max-height: 380px;
+      font-size: 12px;
+      color: #cbd5e1;
+    }
+    .error-box {
+      background: #2b1215;
+      border: 1px solid #6e2328;
+      color: #fecaca;
+      padding: 10px 12px;
+      border-radius: 8px;
+      margin-bottom: 12px;
+      font-size: 13px;
+      display: none;
+    }
+    .check-row { display: flex; align-items: center; gap: 8px; margin-top: 10px; font-size: 12px; color: var(--muted); }
+    .check-row input { width: auto; }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>Memecoin Clipping Agent — Local Studio</h1>
+    <span>127.0.0.1 · Zero-Budget Local Pipeline</span>
+  </header>
+
+  <main class="layout">
+    <section>
+      <div class="card">
+        <h2>Video Input</h2>
+        <div id="dropzone" class="dropzone">
+          <strong>Drop video here or click to browse</strong>
+          <p>MP4, MOV, MKV, M4V, WEBM, AVI · Streamed in 64 KB chunks</p>
+          <input id="fileInput" type="file" accept=".mp4,.mov,.mkv,.m4v,.webm,.avi,video/*" hidden />
+        </div>
+        <div id="fileInfo" class="muted" style="margin-top:8px;">No video selected.</div>
+
+        <label for="modeSelect">Processing Mode</label>
+        <select id="modeSelect">
+          <option value="manual">Manual Mode (short clip → analyze, enhance & QA + edit_plan)</option>
+          <option value="automatic">Automatic Mode (long video → transcribe, find moments + edit_plan)</option>
+        </select>
+
+        <div id="autoRenderRow" class="check-row" style="display:none;">
+          <input id="renderClipsCheck" type="checkbox" />
+          <label for="renderClipsCheck" style="margin:0;">Also render vertical candidate clips (slower)</label>
+        </div>
+
+        <label for="briefInput">Campaign Brief (optional text or JSON)</label>
+        <textarea id="briefInput" placeholder="e.g. Objective, mandatory messages, CTA, disclaimers, or paste JSON brief..."></textarea>
+
+        <button id="analyzeBtn" class="btn-primary" disabled>Analyze Video</button>
+
+        <div class="progress-wrap"><div id="progressBar" class="progress-bar"></div></div>
+        <div id="statusText" class="muted" style="margin-top:8px;">Idle.</div>
+      </div>
+
+      <div class="card">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
+          <h2 style="margin:0;">Previous Jobs</h2>
+          <button id="refreshJobsBtn" class="btn-sm">Refresh</button>
+        </div>
+        <div id="jobList" class="job-list">
+          <div class="muted">No jobs yet.</div>
+        </div>
+      </div>
+    </section>
+
+    <section>
+      <div class="card">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;">
+          <div>
+            <h2 style="margin:0;">Results <span id="activeJobId" class="muted"></span></h2>
+          </div>
+          <div>
+            <span id="jobStatusBadge" class="badge">none</span>
+            <span id="jobStageText" class="muted" style="margin-left:8px;"></span>
+          </div>
+        </div>
+        <div id="errorBox" class="error-box" style="margin-top:12px;"></div>
+
+        <div class="grid-2" style="margin-top:14px;">
+          <div>
+            <div class="muted" style="margin-bottom:6px;">Source Video Preview</div>
+            <video id="sourceVideo" controls preload="metadata"></video>
+          </div>
+          <div>
+            <div class="muted" style="margin-bottom:6px;">Rendered Output MP4s (when executed)</div>
+            <div id="renderedContainer" class="kv">
+              <div class="muted">No rendered MP4 yet. Creative Director output is an advisory <code>edit_plan.json</code>.</div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="tabs">
+          <button class="tab-btn active" data-tab="overview">Overview &amp; Hook</button>
+          <button class="tab-btn" data-tab="plan">Creative Plan</button>
+          <button class="tab-btn" data-tab="compliance">Compliance &amp; Uncertainty</button>
+          <button class="tab-btn" data-tab="files">Files &amp; edit_plan.json</button>
+        </div>
+
+        <div id="tab-overview" class="tab-pane active">
+          <div id="metadataGrid" class="grid-2"></div>
+          <div style="margin-top:14px;" class="kv">
+            <div class="k">Recommended Hook</div>
+            <div id="hookBox" class="v muted">Select or run a job to view hook recommendations.</div>
+          </div>
+          <div style="margin-top:12px;" class="kv">
+            <div class="k">Content Strategy &amp; Transcript Summary</div>
+            <div id="contentBox" class="v muted">—</div>
+          </div>
+        </div>
+
+        <div id="tab-plan" class="tab-pane">
+          <div class="kv" style="margin-bottom:12px;">
+            <div class="k">Creative Direction &amp; Objective</div>
+            <div id="directionBox" class="v muted">—</div>
+          </div>
+          <div class="grid-2" style="margin-bottom:12px;">
+            <div class="kv"><div class="k">Audio Recommendations</div><div id="audioBox" class="v muted">—</div></div>
+            <div class="kv"><div class="k">Caption Recommendations</div><div id="captionBox" class="v muted">—</div></div>
+          </div>
+          <div class="kv" style="margin-bottom:12px;">
+            <div class="k">Pacing &amp; Cut Recommendations</div>
+            <div id="pacingBox" class="v muted">—</div>
+          </div>
+          <div class="kv">
+            <div class="k">Planned Segments</div>
+            <div id="segmentsTable" style="margin-top:6px;overflow-x:auto;"></div>
+          </div>
+        </div>
+
+        <div id="tab-compliance" class="tab-pane">
+          <div class="grid-2" style="margin-bottom:12px;">
+            <div class="kv"><div class="k">Campaign Compliance</div><div id="complianceBox" class="v muted">—</div></div>
+            <div class="kv"><div class="k">Confidence &amp; Execution Compatibility</div><div id="confidenceBox" class="v muted">—</div></div>
+          </div>
+          <div class="kv">
+            <div class="k">Risk Flags &amp; Uncertain Observations</div>
+            <div id="risksBox" class="v muted">—</div>
+          </div>
+        </div>
+
+        <div id="tab-files" class="tab-pane">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
+            <span class="muted">Generated Job Files</span>
+            <a id="downloadEditPlanBtn" class="btn-sm" href="#" style="display:none;">Download edit_plan.json</a>
+          </div>
+          <div id="filesList" class="kv" style="margin-bottom:12px;">No files yet.</div>
+          <div class="muted" style="margin-bottom:6px;">edit_plan.json</div>
+          <pre id="editPlanJson">{}</pre>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    const el = (id) => document.getElementById(id);
+    let selectedFile = null;
+    let activeJobId = new URLSearchParams(location.search).get("job") || localStorage.getItem("mca_last_job");
+    let pollTimer = null;
+    let isSubmitting = false;
+
+    const fmtBytes = (b) => {
+      if (!b && b !== 0) return "0 B";
+      const units = ["B", "KB", "MB", "GB"];
+      let i = 0, v = b;
+      while (v >= 1024 && i < units.length - 1) { v /= 1024; i++; }
+      return `${v.toFixed(i === 0 ? 0 : 2)} ${units[i]}`;
+    };
+    const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[c]));
+
+    el("modeSelect").addEventListener("change", () => {
+      el("autoRenderRow").style.display = el("modeSelect").value === "automatic" ? "flex" : "none";
+    });
+
+    document.querySelectorAll(".tab-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        document.querySelectorAll(".tab-btn").forEach((b) => b.classList.remove("active"));
+        document.querySelectorAll(".tab-pane").forEach((p) => p.classList.remove("active"));
+        btn.classList.add("active");
+        el(`tab-${btn.dataset.tab}`).classList.add("active");
+      });
+    });
+
+    const dz = el("dropzone");
+    const fi = el("fileInput");
+    dz.addEventListener("click", () => fi.click());
+    dz.addEventListener("dragover", (e) => { e.preventDefault(); dz.classList.add("dragover"); });
+    dz.addEventListener("dragleave", () => dz.classList.remove("dragover"));
+    dz.addEventListener("drop", (e) => {
+      e.preventDefault(); dz.classList.remove("dragover");
+      if (e.dataTransfer.files.length) setFile(e.dataTransfer.files[0]);
+    });
+    fi.addEventListener("change", () => { if (fi.files.length) setFile(fi.files[0]); });
+
+    function setFile(file) {
+      selectedFile = file;
+      el("fileInfo").textContent = `${file.name} (${fmtBytes(file.size)})`;
+      el("analyzeBtn").disabled = isSubmitting;
+    }
+
+    async function loadJobs() {
+      const res = await fetch("/api/jobs");
+      const data = await res.json();
+      const box = el("jobList");
+      if (!data.jobs || !data.jobs.length) {
+        box.innerHTML = '<div class="muted">No jobs yet.</div>';
+        return;
+      }
+      box.innerHTML = data.jobs.map((j) => `
+        <div class="job-item ${j.job_id === activeJobId ? "active" : ""}" onclick="selectJob('${esc(j.job_id)}')">
+          <div>
+            <div style="font-size:12px;font-weight:600;">${esc(j.source_name || j.job_id)}</div>
+            <div class="muted">${esc(j.mode)} · ${esc(j.job_id)}</div>
+          </div>
+          <span class="badge ${esc(j.status)}">${esc(j.status)}</span>
+        </div>
+      `).join("");
+    }
+
+    window.selectJob = async (jobId) => {
+      activeJobId = jobId;
+      localStorage.setItem("mca_last_job", jobId);
+      const url = new URL(location.href);
+      url.searchParams.set("job", jobId);
+      history.replaceState({}, "", url);
+      await fetchJobDetail(jobId);
+      await loadJobs();
+    };
+
+    async function fetchJobDetail(jobId) {
+      const res = await fetch(`/api/jobs/${encodeURIComponent(jobId)}`);
+      if (!res.ok) return;
+      const data = await res.json();
+      renderJob(data);
+      if (data.manifest.status === "running") {
+        if (!pollTimer) pollTimer = setInterval(() => fetchJobDetail(jobId), 1500);
+      } else {
+        clearInterval(pollTimer); pollTimer = null;
+        isSubmitting = false;
+        el("analyzeBtn").disabled = !selectedFile;
+        el("progressBar").style.width = data.manifest.status === "completed" ? "100%" : "0%";
+        el("statusText").textContent = `Job ${data.manifest.status} (${data.stage}).`;
+        loadJobs();
+      }
+    }
+
+    function renderJob(data) {
+      const m = data.manifest;
+      const va = data.video_analysis || {};
+      const ep = data.edit_plan || {};
+
+      el("activeJobId").textContent = `· ${m.job_id}`;
+      el("jobStatusBadge").textContent = m.status;
+      el("jobStatusBadge").className = `badge ${m.status}`;
+      el("jobStageText").textContent = `Stage: ${data.stage}`;
+
+      if (m.error) {
+        el("errorBox").style.display = "block";
+        el("errorBox").textContent = `Error: ${m.error}`;
+      } else {
+        el("errorBox").style.display = "none";
+      }
+
+      if (data.source_url && el("sourceVideo").getAttribute("src") !== data.source_url) {
+        el("sourceVideo").src = data.source_url;
+      }
+
+      if (data.rendered_videos && data.rendered_videos.length) {
+        el("renderedContainer").innerHTML = data.rendered_videos.map((v) => `
+          <div style="margin-bottom:8px;">
+            <video src="${esc(v.url)}" controls preload="metadata"></video>
+            <div class="muted" style="margin-top:4px;"><a class="btn-sm" href="${esc(v.download_url)}">Download ${esc(v.name)}</a></div>
+          </div>
+        `).join("");
+      } else {
+        el("renderedContainer").innerHTML = '<div class="muted">No rendered MP4 yet. Creative Director output is an advisory <code>edit_plan.json</code>.</div>';
+      }
+
+      el("metadataGrid").innerHTML = [
+        ["Duration", va.duration_seconds != null ? `${va.duration_seconds.toFixed(2)}s` : "—"],
+        ["Resolution / FPS", va.width ? `${va.width}x${va.height} @ ${va.fps ?? "?"} fps` : "—"],
+        ["Codecs", va.video_codec ? `${va.video_codec} / ${va.audio_codec || "none"}` : "—"],
+        ["Audio Loudness", va.audio_mean_volume_db != null ? `mean ${va.audio_mean_volume_db} dB (max ${va.audio_max_volume_db} dB)` : "unknown / none"],
+        ["Scene Cuts / Silences", `${(va.detected_cuts || []).length} cuts · ${(va.detected_silences || []).length} silences`],
+        ["Transcript Source", va.transcript_source || "none"],
+      ].map(([k, v]) => `<div class="kv"><div class="k">${esc(k)}</div><div class="v">${esc(v)}</div></div>`).join("");
+
+      const hook = ep.hook_recommendation || {};
+      el("hookBox").innerHTML = hook.status
+        ? `<strong>${esc(hook.status)}</strong> (${esc(hook.source_start)}s – ${esc(hook.source_end)}s)<br>
+           <em>${esc(hook.exact_quote || "No spoken quote (transcript missing)")}</em><br>
+           <span class="muted">${esc(hook.why)} · Confidence: ${esc(hook.confidence)}</span>`
+        : "Pending...";
+
+      const cs = ep.content_strategy || {};
+      el("contentBox").innerHTML = cs.status
+        ? `<strong>Central argument:</strong> ${esc(cs.central_story_or_argument)}<br>
+           <strong>Opening opportunity:</strong> ${esc(cs.opening_opportunity)}`
+        : (data.transcript_text ? `<pre>${esc(data.transcript_text)}</pre>` : "Pending...");
+
+      el("directionBox").innerHTML = ep.editing_objective
+        ? `<strong>Objective:</strong> ${esc(ep.editing_objective)}<br>
+           <span class="muted">Style: ${esc(ep.creative_direction?.overall_style || "—")} · Basis: ${esc(ep.decision_basis)}</span>`
+        : "Pending...";
+
+      const aud = ep.audio_instructions || {};
+      el("audioBox").innerHTML = (aud.recommendations || []).map((r) =>
+        `<div><strong>${esc(r.what)}</strong><br><span class="muted">${esc(r.why)}</span></div>`
+      ).join("") || "—";
+
+      const cap = ep.caption_instructions || {};
+      el("captionBox").innerHTML = cap.note
+        ? `Preserve existing: <strong>${esc(cap.preserve_existing_subtitles)}</strong> · Add new: <strong>${esc(cap.add_new_captions)}</strong><br><span class="muted">${esc(cap.note)}</span>`
+        : "—";
+
+      el("pacingBox").innerHTML = (ep.pacing_instructions || []).map((p) =>
+        `<div style="margin-bottom:6px;"><strong>${esc(p.what)}</strong> (${esc(p.start)}s–${esc(p.end)}s) — <span class="muted">${esc(p.why)}</span></div>`
+      ).join("") || "No pacing adjustments flagged.";
+
+      const segs = ep.segments || [];
+      el("segmentsTable").innerHTML = segs.length
+        ? `<table><thead><tr><th>#</th><th>Time</th><th>Framing / Mode</th><th>Zoom</th><th>Cue</th><th>Reason</th></tr></thead><tbody>` +
+          segs.map((s) => `<tr><td>${s.segment_index}</td><td>${s.start}s–${s.end}s</td><td>${esc(s.framing_mode)} / ${esc(s.render_mode)}</td><td>${esc(s.zoom_style)}</td><td>${esc(s.visual_cue)}</td><td>${esc(s.reason)}</td></tr>`).join("") +
+          `</tbody></table>`
+        : '<div class="muted">No segments yet.</div>';
+
+      const cc = ep.campaign_compliance || {};
+      el("complianceBox").innerHTML = cc.brief_provided
+        ? `Status: <strong>${esc(cc.status)}</strong><br>Missing mandatory: ${esc((cc.missing_mandatory_messages || []).join(", ") || "none")}<br>Prohibited hits: ${esc((cc.prohibited_claim_hits || []).join(", ") || "none")}`
+        : "No campaign brief supplied.";
+
+      const cu = ep.confidence_and_uncertainty || {};
+      const ecCompat = ep.execution_compatibility || {};
+      el("confidenceBox").innerHTML = `Overall confidence: <strong>${esc(cu.overall_confidence || "—")}</strong><br>
+        <span class="muted">Executable today: ${esc((ecCompat.executable_today || []).join(", "))}</span><br>
+        <span class="muted">Future specialists: ${esc((ecCompat.requires_future_specialists || []).join(", "))}</span>`;
+
+      el("risksBox").innerHTML =
+        (ep.risk_flags || []).map((r) => `<div><span class="badge failed">${esc(r.severity)}</span> <strong>${esc(r.code)}</strong>: ${esc(r.message)}</div>`).join("") +
+        (ep.uncertain_observations || []).map((u) => `<div class="muted" style="margin-top:4px;">• ${esc(u)}</div>`).join("") || "—";
+
+      const epFile = (data.files || []).find((f) => f.category === "edit_plan" && f.name === "edit_plan.json");
+      if (epFile) {
+        el("downloadEditPlanBtn").style.display = "inline-block";
+        el("downloadEditPlanBtn").href = epFile.download_url;
+      } else {
+        el("downloadEditPlanBtn").style.display = "none";
+      }
+
+      el("filesList").innerHTML = (data.files || []).length
+        ? data.files.map((f) => `<div style="margin-bottom:6px;"><span class="badge">${esc(f.category)}</span> ${esc(f.name)} (${fmtBytes(f.size_bytes)}) <a class="btn-sm" href="${esc(f.download_url)}">Download</a></div>`).join("")
+        : "No files yet.";
+
+      el("editPlanJson").textContent = ep && Object.keys(ep).length ? JSON.stringify(ep, null, 2) : "{}";
+    }
+
+    el("analyzeBtn").addEventListener("click", async () => {
+      if (!selectedFile || isSubmitting) return;
+      isSubmitting = true;
+      el("analyzeBtn").disabled = true;
+      el("errorBox").style.display = "none";
+      el("progressBar").style.width = "0%";
+      el("statusText").textContent = "Creating job workspace...";
+
+      try {
+        const mode = el("modeSelect").value;
+        const noRender = mode === "automatic" ? !el("renderClipsCheck").checked : false;
+        const createRes = await fetch("/api/jobs/create", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            mode,
+            filename: selectedFile.name,
+            campaign_brief: el("briefInput").value,
+            no_render: noRender,
+          }),
+        });
+        const created = await createRes.json();
+        if (!createRes.ok) throw new Error(created.error || "Failed to create job.");
+
+        activeJobId = created.job_id;
+        localStorage.setItem("mca_last_job", activeJobId);
+
+        el("statusText").textContent = "Uploading video...";
+        await new Promise((resolve, reject) => {
+          const xhr = new XMLHttpRequest();
+          xhr.open("POST", created.upload_url);
+          xhr.upload.onprogress = (e) => {
+            if (e.lengthComputable) {
+              const pct = Math.round((e.loaded / e.total) * 100);
+              el("progressBar").style.width = `${pct}%`;
+              el("statusText").textContent = `Uploading video... ${pct}%`;
+            }
+          };
+          xhr.onload = () => (xhr.status >= 200 && xhr.status < 300 ? resolve() : reject(new Error(xhr.responseText || "Upload failed.")));
+          xhr.onerror = () => reject(new Error("Upload network error."));
+          xhr.send(selectedFile);
+        });
+
+        el("statusText").textContent = "Starting processing pipeline...";
+        const startRes = await fetch(created.start_url, { method: "POST" });
+        const started = await startRes.json();
+        if (!startRes.ok) throw new Error(started.error || "Failed to start job.");
+
+        await selectJob(created.job_id);
+      } catch (err) {
+        isSubmitting = false;
+        el("analyzeBtn").disabled = !selectedFile;
+        el("errorBox").style.display = "block";
+        el("errorBox").textContent = err.message || String(err);
+        el("statusText").textContent = "Error.";
+      }
+    });
+
+    el("refreshJobsBtn").addEventListener("click", loadJobs);
+    (async () => {
+      await loadJobs();
+      if (activeJobId) await fetchJobDetail(activeJobId);
+    })();
+  </script>
+</body>
+</html>

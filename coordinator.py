@@ -17,8 +17,12 @@ from typing import Any
 
 import enhance_clip as ec
 import moment_finder as mf
-from production.contracts import QualityReport, RenderConfig, VideoAnalysis, utc_now_iso
+from production.contracts import QualityReport, RenderConfig, utc_now_iso
+from production.creative_director import create_edit_plan
 from production.job_workspace import JobWorkspace, create_job_workspace
+from production.moment_discovery import MomentDiscoveryConfig, discover_moments
+from production.orchestrator import MainOrchestrator
+from production.video_understanding import analyze_video
 from scene_composer import write_scene_composition_plan
 
 PROJECT_DIR = Path(__file__).resolve().parent
@@ -81,24 +85,27 @@ def run_automatic_mode(
     no_render: bool = False,
     no_scene_plan: bool = False,
     normalize_audio: bool = True,
+    campaign_brief: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
-    """Dispatch a long video through the moment_finder pipeline inside the job folder."""
-    info = mf.probe_video(ffprobe, source)
+    """Dispatch a long video through the unified analysis and moment_finder pipeline."""
+    understanding = analyze_video(
+        ffmpeg=ffmpeg,
+        ffprobe=ffprobe,
+        source=source,
+        project_dir=PROJECT_DIR,
+        analysis_dir=job.analysis_dir,
+        transcripts_dir=job.transcripts_dir,
+        supplied_transcript=transcript,
+        allow_transcribe=True,
+        run_scene_detection=not no_scene_plan,
+        run_audio_analysis=True,
+    )
+    info = understanding.video_info
+    active_transcript = understanding.transcript_path
+    segments = understanding.transcript_segments
+    if active_transcript is None or not segments:
+        raise RuntimeError("No usable transcript segments were produced for automatic mode.")
 
-    if transcript is not None:
-        transcript_path = transcript.expanduser().resolve()
-        if not transcript_path.is_file():
-            raise FileNotFoundError(f"Supplied transcript not found: {transcript_path}")
-        copied_srt = job.transcripts_dir / transcript_path.name
-        if copied_srt != transcript_path:
-            shutil.copy2(transcript_path, copied_srt)
-        active_transcript = copied_srt
-    else:
-        if not info["has_audio"]:
-            raise RuntimeError("The source video has no audio track to transcribe.")
-        active_transcript = mf.transcribe_video(ffmpeg, source, PROJECT_DIR, job.transcripts_dir)
-
-    segments = mf.parse_srt(active_transcript)
     candidates = mf.build_candidates(segments, min_seconds, max_seconds, max_clips)
     if not candidates:
         raise RuntimeError(
@@ -109,21 +116,43 @@ def run_automatic_mode(
         job.analysis_dir, source, segments, candidates, min_seconds, max_seconds
     )
 
-    VideoAnalysis(
-        source_video=str(source),
-        duration_seconds=float(info["duration"]),
-        width=int(info["width"]),
-        height=int(info["height"]),
-        has_audio=bool(info["has_audio"]),
-        subtitle_streams=list(info.get("subtitle_streams", [])),
-        transcript_path=str(active_transcript),
-    ).save(job.analysis_dir / "video_analysis.json")
+    moment_discovery_path = job.analysis_dir / "moment_discovery.json"
+    discover_moments(
+        understanding.analysis,
+        job_id=job.job_id,
+        transcript_segments=segments,
+        campaign_brief=campaign_brief,
+        config=MomentDiscoveryConfig(
+            min_duration_seconds=min_seconds,
+            max_duration_seconds=max_seconds,
+            max_candidates=max_clips,
+        ),
+        output_path=moment_discovery_path,
+    )
+
+    edit_plan = create_edit_plan(
+        understanding.analysis,
+        campaign_brief=campaign_brief,
+        job_id=job.job_id,
+        mode="automatic",
+        project_dir=PROJECT_DIR,
+        transcript_segments=segments,
+        candidates=candidates,
+    )
+    edit_plan_path = edit_plan.save(job.edit_plan_dir / "edit_plan.json")
 
     scene_files: dict[str, Path] | None = None
     if not no_scene_plan:
         try:
             scene_files = write_scene_composition_plan(
-                ffmpeg, source, job.edit_plan_dir, candidates, segments, PROJECT_DIR, threshold=4.0
+                ffmpeg,
+                source,
+                job.edit_plan_dir,
+                candidates,
+                segments,
+                PROJECT_DIR,
+                threshold=4.0,
+                precomputed_cuts=understanding.cuts,
             )
         except RuntimeError as exc:
             job.manifest.notes.append(f"Scene plan skipped: {exc}")
@@ -158,6 +187,9 @@ def run_automatic_mode(
             rendered_clips.append(str(out_clip))
 
     outputs: dict[str, Any] = {
+        "video_analysis": str(understanding.analysis_json_path),
+        "moment_discovery": str(moment_discovery_path),
+        "edit_plan": str(edit_plan_path),
         "transcript_srt": str(active_transcript),
         "transcript_txt": str(transcript_txt),
         "candidates_csv": str(csv_out),
@@ -175,10 +207,41 @@ def run_manual_mode(
     job: JobWorkspace,
     source: Path,
     *,
+    ffmpeg: str | None = None,
+    ffprobe: str | None = None,
+    transcript: Path | None = None,
     framing: str = "auto",
     scene_threshold: float = 4.0,
+    campaign_brief: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
-    """Dispatch an already-selected clip through enhance_clip inside the job folder."""
+    """Dispatch an already-selected clip through unified analysis and enhance_clip."""
+    active_ffmpeg = ffmpeg or mf.require_tool("ffmpeg")
+    active_ffprobe = ffprobe or mf.require_tool("ffprobe")
+    understanding = analyze_video(
+        ffmpeg=active_ffmpeg,
+        ffprobe=active_ffprobe,
+        source=source,
+        project_dir=PROJECT_DIR,
+        analysis_dir=job.analysis_dir,
+        transcripts_dir=job.transcripts_dir,
+        supplied_transcript=transcript,
+        allow_transcribe=False,
+        scene_threshold=scene_threshold,
+        run_scene_detection=True,
+        run_audio_analysis=True,
+    )
+
+    edit_plan = create_edit_plan(
+        understanding.analysis,
+        campaign_brief=campaign_brief,
+        job_id=job.job_id,
+        mode="manual",
+        project_dir=PROJECT_DIR,
+        transcript_segments=understanding.transcript_segments,
+        framing_preference=framing,
+    )
+    edit_plan_path = edit_plan.save(job.edit_plan_dir / "edit_plan.json")
+
     RenderConfig(framing=framing).save(job.edit_plan_dir / "render_config.json")
 
     result = ec.enhance_clip(
@@ -186,6 +249,10 @@ def run_manual_mode(
         output_dir=job.drafts_dir,
         framing=framing,
         scene_threshold=scene_threshold,
+        precomputed_video_info=understanding.video_info,
+        precomputed_audio_info=understanding.audio_info,
+        precomputed_cuts=understanding.cuts,
+        precomputed_transcript=(understanding.transcript_segments, understanding.transcript_path),
     )
 
     final_video = job.final_dir / result["video"].name
@@ -197,18 +264,6 @@ def run_manual_mode(
     qa_dest = job.reports_dir / result["report"].name
     shutil.move(str(result["report"]), str(qa_dest))
 
-    plan_data = json.loads(plan_dest.read_text(encoding="utf-8"))
-    src_info = plan_data.get("source_info", {})
-    VideoAnalysis(
-        source_video=str(source),
-        duration_seconds=float(src_info.get("duration_seconds", 0.0)),
-        width=int(src_info.get("width", 0)),
-        height=int(src_info.get("height", 0)),
-        has_audio=bool(src_info.get("has_audio", False)),
-        audio_mean_volume_db=src_info.get("audio_mean_volume_db"),
-        audio_max_volume_db=src_info.get("audio_max_volume_db"),
-    ).save(job.analysis_dir / "video_analysis.json")
-
     qa_data = json.loads(qa_dest.read_text(encoding="utf-8"))
     QualityReport(
         job_id=job.job_id,
@@ -218,6 +273,8 @@ def run_manual_mode(
     ).save(qa_dest)
 
     return {
+        "video_analysis": str(understanding.analysis_json_path),
+        "edit_plan": str(edit_plan_path),
         "final_video": str(final_video),
         "editing_plan": str(plan_dest),
         "quality_report": str(qa_dest),
@@ -242,10 +299,13 @@ def run_job(
     no_render: bool = False,
     no_scene_plan: bool = False,
     normalize_audio: bool = True,
+    campaign_brief: dict[str, Any] | None = None,
+    job: JobWorkspace | None = None,
 ) -> JobWorkspace:
-    """Create a job workspace, validate tools, dispatch to the mode handler, and record outcome."""
+    """Create (or reuse) a job workspace, validate tools, dispatch to the mode handler, and record outcome."""
     normalized_mode = normalize_mode(mode)
-    job = create_job_workspace(project_dir, normalized_mode, source_video, copy_source=copy_source)
+    if job is None:
+        job = create_job_workspace(project_dir, normalized_mode, source_video, copy_source=copy_source)
     job.transition("running")
 
     try:
@@ -269,12 +329,17 @@ def run_job(
                 no_render=no_render,
                 no_scene_plan=no_scene_plan,
                 normalize_audio=normalize_audio,
+                campaign_brief=campaign_brief,
             )
         else:
             outputs = run_manual_mode(
                 job,
                 resolved_source,
+                ffmpeg=ffmpeg,
+                ffprobe=ffprobe,
+                transcript=transcript,
                 framing=framing,
+                campaign_brief=campaign_brief,
             )
 
         job.transition("completed", outputs=outputs)
@@ -284,6 +349,64 @@ def run_job(
         job.transition("failed", error=str(exc))
         write_job_report(job)
         raise
+
+
+def run_orchestrated_job(
+    mode: str,
+    source_video: Path,
+    *,
+    project_dir: Path = PROJECT_DIR,
+    copy_source: bool = False,
+    transcript: Path | None = None,
+    min_seconds: float = mf.DEFAULT_MIN_SECONDS,
+    max_seconds: float = mf.DEFAULT_MAX_SECONDS,
+    max_clips: int = mf.DEFAULT_MAX_CLIPS,
+    video_mode: str = "blur",
+    framing: str = "auto",
+    no_captions: bool = False,
+    source_has_burned_subtitles: bool = False,
+    no_render: bool = False,
+    no_scene_plan: bool = False,
+    normalize_audio: bool = True,
+    max_retries: int = 1,
+    campaign_brief: dict[str, Any] | None = None,
+    user_preferences: dict[str, Any] | None = None,
+    job: JobWorkspace | None = None,
+) -> JobWorkspace:
+    """Run a production job through the Task 04 Planning Engine & Main Orchestrator."""
+    normalized_mode = normalize_mode(mode)
+    if job is None:
+        job = create_job_workspace(project_dir, normalized_mode, source_video, copy_source=copy_source)
+
+    orchestrator = MainOrchestrator(project_dir)
+    state = orchestrator.run_job(
+        normalized_mode,
+        Path(job.manifest.source_video),
+        job_config={
+            "job_id": job.job_id,
+            "mode": normalized_mode,
+            "transcript": str(transcript) if transcript else None,
+            "min_seconds": min_seconds,
+            "max_seconds": max_seconds,
+            "max_clips": max_clips,
+            "video_mode": video_mode,
+            "framing": framing,
+            "no_captions": no_captions,
+            "source_has_burned_subtitles": source_has_burned_subtitles,
+            "no_render": no_render,
+            "no_scene_plan": no_scene_plan,
+            "normalize_audio": normalize_audio,
+            "max_retries": max_retries,
+        },
+        campaign_requirements=campaign_brief,
+        user_preferences=user_preferences,
+        job=job,
+    )
+    write_job_report(job, extra={"orchestrator_stage": state.current_execution_stage})
+    if state.final_job_status == "failed":
+        root_err = state.errors[0]["error"] if state.errors else "Orchestrated job failed."
+        raise RuntimeError(root_err)
+    return job
 
 
 def main() -> int:
@@ -304,6 +427,7 @@ def main() -> int:
     parser.add_argument("--no-scene-plan", action="store_true")
     parser.add_argument("--no-audio-polish", action="store_true")
     parser.add_argument("--copy-source", action="store_true", help="Copy source video into job/source/")
+    parser.add_argument("--orchestrate", action="store_true", help="Run via Task 04 Planning Engine & Main Orchestrator")
     args = parser.parse_args()
 
     try:
@@ -314,7 +438,8 @@ def main() -> int:
             return 1
 
         transcript = Path(args.transcript) if args.transcript else None
-        job = run_job(
+        runner = run_orchestrated_job if args.orchestrate else run_job
+        job = runner(
             mode,
             Path(raw_input),
             copy_source=args.copy_source,

@@ -7,7 +7,7 @@ import sys
 from pathlib import Path
 from types import SimpleNamespace
 
-from moment_finder import parse_srt, probe_video, require_tool
+from moment_finder import parse_srt, parse_subtitles, probe_video, require_tool
 from scene_composer import write_scene_composition_plan
 
 
@@ -24,15 +24,16 @@ def discover_mp4_inputs(path: Path) -> list[Path]:
 
 
 def load_optional_transcript(video_path: Path):
-    """Load V1.3.x SRT sidecar when available; scene detection can run without it."""
-    srt_path = video_path.with_suffix(".srt")
-    if not srt_path.is_file():
-        return [], None
-    try:
-        return parse_srt(srt_path), srt_path
-    except (OSError, RuntimeError, ValueError) as exc:
-        print(f"  WARNING: Could not read sidecar {srt_path.name}: {exc}")
-        return [], srt_path
+    """Load SRT or WebVTT sidecar when available; scene detection can run without it."""
+    for ext in (".srt", ".vtt"):
+        sub_path = video_path.with_suffix(ext)
+        if sub_path.is_file():
+            try:
+                return parse_subtitles(sub_path), sub_path
+            except (OSError, RuntimeError, ValueError) as exc:
+                print(f"  WARNING: Could not read sidecar {sub_path.name}: {exc}")
+                return [], sub_path
+    return [], None
 
 
 def make_whole_clip_candidate(rank: int, duration: float, segments: list) -> SimpleNamespace:

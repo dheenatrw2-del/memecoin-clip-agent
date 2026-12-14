@@ -86,10 +86,13 @@ def format_time(seconds: float, srt: bool = False) -> str:
 def parse_timestamp(value: str) -> float:
     value = value.strip().replace(",", ".")
     parts = value.split(":")
-    if len(parts) != 3:
-        raise ValueError(f"Unsupported subtitle timestamp: {value}")
-    hours, minutes, seconds = parts
-    return int(hours) * 3600 + int(minutes) * 60 + float(seconds)
+    if len(parts) == 2:
+        minutes, seconds = parts
+        return int(minutes) * 60 + float(seconds)
+    if len(parts) == 3:
+        hours, minutes, seconds = parts
+        return int(hours) * 3600 + int(minutes) * 60 + float(seconds)
+    raise ValueError(f"Unsupported subtitle timestamp: {value}")
 
 
 def clean_subtitle_text(text: str) -> str:
@@ -125,10 +128,63 @@ def parse_srt(path: Path) -> list[Segment]:
     return segments
 
 
+def parse_vtt(path: Path) -> list[Segment]:
+    """Parse a WebVTT (.vtt) subtitle file into timed Segment objects."""
+    raw = path.read_text(encoding="utf-8-sig", errors="replace")
+    blocks = re.split(r"\r?\n\s*\r?\n", raw.strip())
+    segments: list[Segment] = []
+    time_pattern = re.compile(
+        r"(?P<start>(?:\d{1,2}:)?\d{2}:\d{2}\.\d{1,3})\s*-->\s*(?P<end>(?:\d{1,2}:)?\d{2}:\d{2}\.\d{1,3})"
+    )
+    for block in blocks:
+        lines = [line.strip() for line in block.splitlines() if line.strip()]
+        if not lines or lines[0].upper().startswith(("NOTE", "STYLE", "REGION")):
+            continue
+        timing_index = next((i for i, line in enumerate(lines) if time_pattern.search(line)), None)
+        if timing_index is None:
+            continue
+        match = time_pattern.search(lines[timing_index])
+        assert match is not None
+        start = parse_timestamp(match.group("start"))
+        end = parse_timestamp(match.group("end"))
+        text = clean_subtitle_text(" ".join(lines[timing_index + 1:]))
+        if end > start and text:
+            segments.append(Segment(start, end, text))
+    segments.sort(key=lambda item: (item.start, item.end))
+    if not segments:
+        raise RuntimeError(f"No usable timed WebVTT entries were found in {path.name}.")
+    return segments
+
+
+def parse_subtitles(path: Path) -> list[Segment]:
+    """Parse either SRT or WebVTT subtitle files based on extension."""
+    if path.suffix.lower() == ".vtt":
+        return parse_vtt(path)
+    return parse_srt(path)
+
+
+def _parse_fps(raw_rate: Any) -> float | None:
+    if not raw_rate or not isinstance(raw_rate, str) or raw_rate in {"0/0", "N/A"}:
+        return None
+    if "/" in raw_rate:
+        num_s, den_s = raw_rate.split("/", 1)
+        try:
+            num, den = float(num_s), float(den_s)
+            return round(num / den, 3) if den > 0 and num > 0 else None
+        except ValueError:
+            return None
+    try:
+        val = float(raw_rate)
+        return round(val, 3) if val > 0 else None
+    except ValueError:
+        return None
+
+
 def probe_video(ffprobe: str, video_path: Path) -> dict[str, Any]:
     command = [
         ffprobe, "-v", "error",
-        "-show_entries", "format=duration:stream=codec_type,codec_name,width,height:stream_tags=language,title",
+        "-show_entries",
+        "format=duration:stream=codec_type,codec_name,width,height,avg_frame_rate,r_frame_rate,sample_rate,channels:stream_tags=language,title",
         "-of", "json", str(video_path),
     ]
     result = run_capture(command)
@@ -139,11 +195,26 @@ def probe_video(ffprobe: str, video_path: Path) -> dict[str, Any]:
     video_stream = next((item for item in streams if item.get("codec_type") == "video"), None)
     if not video_stream:
         raise RuntimeError("No video stream was found in the selected file.")
+    audio_streams_raw = [item for item in streams if item.get("codec_type") == "audio"]
+    audio_streams = [
+        {
+            "codec": item.get("codec_name", "unknown"),
+            "sample_rate": int(item["sample_rate"]) if item.get("sample_rate") else None,
+            "channels": int(item["channels"]) if item.get("channels") else None,
+            "language": item.get("tags", {}).get("language", "und"),
+        }
+        for item in audio_streams_raw
+    ]
+    fps = _parse_fps(video_stream.get("avg_frame_rate")) or _parse_fps(video_stream.get("r_frame_rate"))
     return {
         "duration": float(data.get("format", {}).get("duration", 0) or 0),
         "width": int(video_stream.get("width", 0) or 0),
         "height": int(video_stream.get("height", 0) or 0),
-        "has_audio": any(item.get("codec_type") == "audio" for item in streams),
+        "fps": fps,
+        "video_codec": video_stream.get("codec_name"),
+        "has_audio": bool(audio_streams),
+        "audio_codec": audio_streams[0]["codec"] if audio_streams else None,
+        "audio_streams": audio_streams,
         # These are selectable subtitle streams, not subtitles permanently drawn into pixels.
         "subtitle_streams": [
             {

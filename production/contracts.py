@@ -75,12 +75,17 @@ class VideoAnalysis:
     height: int
     has_audio: bool
     fps: float | None = None
+    video_codec: str | None = None
+    audio_codec: str | None = None
+    audio_streams: list[dict[str, Any]] = field(default_factory=list)
     audio_mean_volume_db: float | None = None
     audio_max_volume_db: float | None = None
     subtitle_streams: list[dict[str, Any]] = field(default_factory=list)
     detected_cuts: list[dict[str, float]] = field(default_factory=list)
     detected_silences: list[list[float]] = field(default_factory=list)
     transcript_path: str | None = None
+    transcript_source: str | None = None
+    analyzed_at: str = field(default_factory=utc_now_iso)
 
     def __post_init__(self) -> None:
         if self.duration_seconds < 0:
@@ -95,6 +100,11 @@ class VideoAnalysis:
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(json.dumps(self.to_dict(), indent=2, ensure_ascii=False), encoding="utf-8")
         return path
+
+    @classmethod
+    def load(cls, path: Path) -> "VideoAnalysis":
+        data = json.loads(path.read_text(encoding="utf-8"))
+        return cls(**data)
 
 
 @dataclass
@@ -112,6 +122,10 @@ class EditSegmentPlan:
     visual_cue: str = "speaker_or_original_scene"
     transcript_excerpt: str = ""
     reason: str = ""
+    confidence: str = "medium"
+    evidence: dict[str, Any] = field(default_factory=dict)
+    executable_today: bool = True
+    required_tool_or_specialist: str = "existing_ffmpeg_renderer"
 
     def __post_init__(self) -> None:
         if self.segment_index < 1:
@@ -139,18 +153,73 @@ class EditPlan:
     segments: list[EditSegmentPlan] = field(default_factory=list)
     audio_policy: dict[str, Any] = field(default_factory=dict)
     created_at: str = field(default_factory=utc_now_iso)
+    schema_version: str = "1.0.0"
+    reasoning_provider: str = "deterministic_local_rules_v1"
+    source_info: dict[str, Any] = field(default_factory=dict)
+    editing_objective: str = ""
+    creative_direction: dict[str, Any] = field(default_factory=dict)
+    content_strategy: dict[str, Any] = field(default_factory=dict)
+    hook_recommendation: dict[str, Any] = field(default_factory=dict)
+    pacing_instructions: list[dict[str, Any]] = field(default_factory=list)
+    caption_instructions: dict[str, Any] = field(default_factory=dict)
+    visual_instructions: list[dict[str, Any]] = field(default_factory=list)
+    audio_instructions: dict[str, Any] = field(default_factory=dict)
+    campaign_compliance: dict[str, Any] = field(default_factory=dict)
+    cta_instructions: dict[str, Any] = field(default_factory=dict)
+    risk_flags: list[dict[str, Any]] = field(default_factory=list)
+    confidence_and_uncertainty: dict[str, Any] = field(default_factory=dict)
+    verified_evidence: dict[str, Any] = field(default_factory=dict)
+    uncertain_observations: list[str] = field(default_factory=list)
+    execution_compatibility: dict[str, Any] = field(default_factory=dict)
+    candidate_id: str | None = None
+    plan_version: int = 1
+    content_type: str = "other_unknown"
+    selected_style: str = "balanced_clean"
+    creative_decisions: dict[str, Any] = field(default_factory=dict)
+    timeline: dict[str, Any] = field(default_factory=dict)
+    caption_plan: dict[str, Any] = field(default_factory=dict)
+    visual_plan: dict[str, Any] = field(default_factory=dict)
+    motion_plan: dict[str, Any] = field(default_factory=dict)
+    audio_plan: dict[str, Any] = field(default_factory=dict)
+    framing_plan: dict[str, Any] = field(default_factory=dict)
+    creative_rationale: list[dict[str, Any]] = field(default_factory=list)
+    warnings: list[str] = field(default_factory=list)
+    requires_user_approval: bool = True
+    reflection_history: list[dict[str, Any]] = field(default_factory=list)
+    events: list[dict[str, Any]] = field(default_factory=list)
 
     def __post_init__(self) -> None:
+        self.validate()
+
+    def validate(self) -> None:
         if self.mode not in VALID_MODES:
             raise ContractValidationError(f"Invalid EditPlan mode '{self.mode}'.")
+        if self.plan_version < 1:
+            raise ContractValidationError("plan_version must be >= 1.")
+        if self.timeline:
+            s_ms = int(self.timeline.get("source_start_ms", 0))
+            e_ms = int(self.timeline.get("source_end_ms", 0))
+            if s_ms < 0 or e_ms < s_ms:
+                raise ContractValidationError(f"Invalid timeline bounds: {s_ms}..{e_ms}")
 
     def to_dict(self) -> dict[str, Any]:
         return asdict(self)
 
     def save(self, path: Path) -> Path:
+        self.validate()
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(json.dumps(self.to_dict(), indent=2, ensure_ascii=False), encoding="utf-8")
         return path
+
+    @classmethod
+    def load(cls, path: Path) -> "EditPlan":
+        data = json.loads(path.read_text(encoding="utf-8"))
+        raw_segments = data.pop("segments", [])
+        segments = [
+            item if isinstance(item, EditSegmentPlan) else EditSegmentPlan(**item)
+            for item in raw_segments
+        ]
+        return cls(segments=segments, **data)
 
 
 @dataclass
